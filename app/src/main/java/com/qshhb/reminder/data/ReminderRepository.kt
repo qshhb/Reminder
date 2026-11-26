@@ -3,16 +3,18 @@
 package com.qshhb.reminder.data
 
 import android.content.Context
-import com.qshhb.reminder.widget.WidgetUpdateHelper
-import com.qshhb.reminder.util.ReminderScheduler
-import com.qshhb.reminder.util.CalendarManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.ExperimentalSerializationApi
 
 /**
  * Repository that provides insert, update, delete, and retrieve of [ReminderItem] from a given data source.
  */
-class ReminderRepository(private val reminderDao: ReminderDao, private val context: Context) {
+class ReminderRepository internal constructor(
+    private val reminderDao: ReminderDao,
+    private val sideEffects: ReminderSideEffects
+) {
+    constructor(reminderDao: ReminderDao, context: Context) :
+        this(reminderDao, AndroidReminderSideEffects(context))
 
     fun getAllRemindersStream(): Flow<List<ReminderItem>> = reminderDao.getAllReminders()
 
@@ -43,48 +45,41 @@ class ReminderRepository(private val reminderDao: ReminderDao, private val conte
 
     suspend fun insertReminder(item: ReminderItem): Long {
         val id = reminderDao.insert(item)
-        WidgetUpdateHelper.updateAllWidgets(context)
-        BackupPreferences.saveLastDataChangeTimestamp(context, System.currentTimeMillis())
-        BackupPreferences.triggerAutoBackup(context, this)
+        syncReminder(item.copy(id = id.toInt()))
+        notifyDataChanged()
         return id
     }
 
     suspend fun updateReminder(item: ReminderItem) {
+        val previous = reminderDao.getReminderById(item.id) ?: return
         reminderDao.update(item)
-        WidgetUpdateHelper.updateAllWidgets(context)
-        BackupPreferences.saveLastDataChangeTimestamp(context, System.currentTimeMillis())
-        BackupPreferences.triggerAutoBackup(context, this)
+        // 用旧配置取消全部旧闹钟，避免减少提醒时间条目后遗漏旧索引。
+        sideEffects.cancelAlarms(previous)
+        syncReminder(item)
+        notifyDataChanged()
     }
 
     suspend fun deleteReminderById(id: Int) {
         val item = getReminderById(id)
         if (item != null) {
-            val app = context.applicationContext
-            ReminderScheduler.cancelReminder(app, item)
-            CalendarManager.deleteEvent(app, item)
-            com.qshhb.reminder.util.CardBackgroundImageManager.deleteImage(app, item.cardBackgroundImagePath)
+            sideEffects.cancelReminder(item)
+            sideEffects.deleteBackgroundImage(item.cardBackgroundImagePath)
         }
         reminderDao.deleteById(id)
-        WidgetUpdateHelper.updateAllWidgets(context)
-        BackupPreferences.saveLastDataChangeTimestamp(context, System.currentTimeMillis())
-        BackupPreferences.triggerAutoBackup(context, this)
+        notifyDataChanged()
     }
 
     suspend fun deleteRemindersByIds(ids: Set<Int>) {
         if (ids.isEmpty()) return
-        val app = context.applicationContext
         ids.forEach { id ->
             val item = getReminderById(id)
             if (item != null) {
-                ReminderScheduler.cancelReminder(app, item)
-                CalendarManager.deleteEvent(app, item)
-                com.qshhb.reminder.util.CardBackgroundImageManager.deleteImage(app, item.cardBackgroundImagePath)
+                sideEffects.cancelReminder(item)
+                sideEffects.deleteBackgroundImage(item.cardBackgroundImagePath)
             }
         }
         reminderDao.deleteByIds(ids.toList())
-        WidgetUpdateHelper.updateAllWidgets(context)
-        BackupPreferences.saveLastDataChangeTimestamp(context, System.currentTimeMillis())
-        BackupPreferences.triggerAutoBackup(context, this)
+        notifyDataChanged()
     }
 
     /**
@@ -94,39 +89,30 @@ class ReminderRepository(private val reminderDao: ReminderDao, private val conte
      */
     suspend fun moveToRecycleBin(ids: Set<Int>) {
         if (ids.isEmpty()) return
-        val app = context.applicationContext
         ids.forEach { id ->
             val item = getReminderById(id)
             if (item != null) {
-                ReminderScheduler.cancelReminder(app, item)
-                CalendarManager.deleteEvent(app, item)
+                sideEffects.cancelReminder(item)
             }
         }
         reminderDao.moveToRecycleBin(ids.toList(), System.currentTimeMillis())
-        WidgetUpdateHelper.updateAllWidgets(context)
-        BackupPreferences.saveLastDataChangeTimestamp(context, System.currentTimeMillis())
-        BackupPreferences.triggerAutoBackup(context, this)
+        notifyDataChanged()
     }
 
     /**
      * 从回收站恢复：清除回收标记后重建闹钟调度、系统日历事件与常驻通知，
-     * 调度链与 AddReminderViewModel.saveReminder 保持一致。
+     * 调度链与普通插入、更新保持一致。
      */
     suspend fun restoreReminders(ids: Set<Int>) {
         if (ids.isEmpty()) return
-        val app = context.applicationContext
         reminderDao.restoreFromRecycleBin(ids.toList())
         ids.forEach { id ->
             val item = getReminderById(id)
             if (item != null) {
-                ReminderScheduler.scheduleReminder(app, item)
-                CalendarManager.addOrUpdateEvent(app, item)
-                ReminderScheduler.updateActiveNotification(app, item)
+                syncReminder(item)
             }
         }
-        WidgetUpdateHelper.updateAllWidgets(context)
-        BackupPreferences.saveLastDataChangeTimestamp(context, System.currentTimeMillis())
-        BackupPreferences.triggerAutoBackup(context, this)
+        notifyDataChanged()
     }
 
     /** 永久删除回收站内全部事件（复用完整删除路径，含背景图清理与备份触发） */
@@ -143,18 +129,14 @@ class ReminderRepository(private val reminderDao: ReminderDao, private val conte
      */
     suspend fun moveToSafe(ids: Set<Int>) {
         if (ids.isEmpty()) return
-        val app = context.applicationContext
         ids.forEach { id ->
             val item = getReminderById(id)
             if (item != null) {
-                ReminderScheduler.cancelReminder(app, item)
-                CalendarManager.deleteEvent(app, item)
+                sideEffects.cancelReminder(item)
             }
         }
         reminderDao.moveToSafe(ids.toList(), System.currentTimeMillis())
-        WidgetUpdateHelper.updateAllWidgets(context)
-        BackupPreferences.saveLastDataChangeTimestamp(context, System.currentTimeMillis())
-        BackupPreferences.triggerAutoBackup(context, this)
+        notifyDataChanged()
     }
 
     /**
@@ -163,32 +145,46 @@ class ReminderRepository(private val reminderDao: ReminderDao, private val conte
      */
     suspend fun restoreFromSafe(ids: Set<Int>) {
         if (ids.isEmpty()) return
-        val app = context.applicationContext
         reminderDao.restoreFromSafe(ids.toList())
         ids.forEach { id ->
             val item = getReminderById(id)
             if (item != null) {
-                ReminderScheduler.scheduleReminder(app, item)
-                CalendarManager.addOrUpdateEvent(app, item)
-                ReminderScheduler.updateActiveNotification(app, item)
+                syncReminder(item)
             }
         }
-        WidgetUpdateHelper.updateAllWidgets(context)
-        BackupPreferences.saveLastDataChangeTimestamp(context, System.currentTimeMillis())
-        BackupPreferences.triggerAutoBackup(context, this)
+        notifyDataChanged()
     }
 
     suspend fun deleteAllReminders() {
-        val app = context.applicationContext
-        val items = getAllRemindersList()
-        items.forEach { item ->
-            ReminderScheduler.cancelReminder(app, item)
-            CalendarManager.deleteEvent(app, item)
+        replaceAllReminders(emptyList())
+    }
+
+    /**
+     * 覆盖恢复：资源已准备后在事务内替换记录，提交成功才取消旧调度、同步新 ID，
+     * 最后按全表引用清理图片（包括保险柜和回收站），并统一刷新组件、触发备份。
+     */
+    suspend fun replaceAllReminders(items: List<ReminderItem>) {
+        val previous = reminderDao.getAllRemindersIncludingRecycleBinList()
+        val replacements = items.map { it.copy(id = 0) }
+        val generatedIds = reminderDao.replaceAll(replacements)
+
+        previous.forEach { sideEffects.cancelReminder(it) }
+        replacements.zip(generatedIds).forEach { (item, id) ->
+            syncReminder(item.copy(id = id.toInt()))
         }
-        com.qshhb.reminder.util.CardBackgroundImageManager.pruneOrphans(app, emptyList())
-        reminderDao.deleteAll()
-        WidgetUpdateHelper.updateAllWidgets(context)
-        BackupPreferences.saveLastDataChangeTimestamp(context, System.currentTimeMillis())
-        BackupPreferences.triggerAutoBackup(context, this)
+        sideEffects.pruneBackgroundImages(reminderDao.getAllRemindersIncludingRecycleBinList())
+        notifyDataChanged()
+    }
+
+    private fun syncReminder(item: ReminderItem) {
+        if (item.isInSafe || item.isInRecycleBin) {
+            sideEffects.cancelReminder(item)
+        } else {
+            sideEffects.syncReminder(item)
+        }
+    }
+
+    private suspend fun notifyDataChanged() {
+        sideEffects.notifyDataChanged(this)
     }
 }

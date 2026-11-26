@@ -12,9 +12,7 @@ import com.qshhb.reminder.data.TagRepository
 import com.qshhb.reminder.ui.personalization.PersonalizationConfig
 import com.qshhb.reminder.ui.personalization.withPersonalizationConfig
 import com.qshhb.reminder.util.BirthdayListItem
-import com.qshhb.reminder.util.CalendarManager
 import com.qshhb.reminder.util.CalendarUtil
-import com.qshhb.reminder.util.ReminderScheduler
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.flow.*
@@ -141,16 +139,6 @@ class DetailViewModel(
         viewModelScope.launch {
             val updatedReminder = reminder.copy(notes = newNotes)
             reminderRepository.updateReminder(updatedReminder)
-            val app = context.applicationContext
-            if (updatedReminder.isInRecycleBin || updatedReminder.isInSafe) {
-                // 回收站/保险柜事件不产生系统侧调度，顺带清理可能的历史残留
-                ReminderScheduler.cancelReminder(app, updatedReminder)
-                CalendarManager.deleteEvent(app, updatedReminder)
-            } else {
-                ReminderScheduler.scheduleReminder(app, updatedReminder)
-                CalendarManager.addOrUpdateEvent(app, updatedReminder)
-                ReminderScheduler.updateActiveNotification(app, updatedReminder)
-            }
         }
     }
 

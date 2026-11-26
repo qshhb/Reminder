@@ -85,7 +85,8 @@ object ReminderScheduler {
 
     fun cancelReminder(context: Context, item: ReminderItem) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        for (index in 0..10) {
+        // 保留对历史 11 个索引的清理，同时覆盖旧配置中超过 11 条的提醒。
+        for (index in 0 until maxOf(11, item.notificationConfig.notificationTimes.size)) {
             val intent = Intent(context, ReminderReceiver::class.java)
             val requestCode = item.id * 100 + index
             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -101,6 +102,10 @@ object ReminderScheduler {
 
     fun updateActiveNotification(context: Context, item: ReminderItem) {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (!item.notificationConfig.isEnabled || !item.notificationConfig.useAppNotification) {
+            notificationManager.cancel(item.id)
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             val activeNotifications = notificationManager.activeNotifications
             val hasActive = activeNotifications.any { it.id == item.id }

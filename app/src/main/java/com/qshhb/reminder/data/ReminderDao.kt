@@ -6,6 +6,7 @@ import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -14,6 +15,16 @@ import kotlinx.serialization.ExperimentalSerializationApi
 interface ReminderDao {
     @Insert
     suspend fun insert(item: ReminderItem): Long
+
+    @Insert
+    suspend fun insertAll(items: List<ReminderItem>): List<Long>
+
+    /** 覆盖恢复时原子替换记录；插入失败会连同清空操作一起回滚。 */
+    @Transaction
+    suspend fun replaceAll(items: List<ReminderItem>): List<Long> {
+        deleteAll()
+        return insertAll(items)
+    }
 
     @Update
     suspend fun update(item: ReminderItem)

@@ -57,6 +57,10 @@ object BackupPreferences {
     @Volatile
     private var lastDataChangeTimestampInMemory: Long = 0L
 
+    /** 恢复过程中阻止自动备份读取尚未恢复完整的记录、标签和资源。 */
+    internal suspend fun <T> withAutoBackupPaused(block: suspend () -> T): T =
+        backupMutex.withLock { block() }
+
     fun backupReminderEnabledFlow(context: Context): Flow<Boolean> =
         context.backupDataStore.data
             .catch { exception ->

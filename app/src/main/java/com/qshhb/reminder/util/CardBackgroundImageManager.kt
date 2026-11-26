@@ -9,7 +9,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.util.Base64
 import java.util.Locale
 
 /**
@@ -165,17 +164,7 @@ object CardBackgroundImageManager {
      * 已存在的同名文件跳过（智能合并时避免重复写盘）。
      */
     suspend fun restoreImages(context: Context, images: Map<String, ByteArray>) = withContext(Dispatchers.IO) {
-        for ((name, bytes) in images) {
-            if (name.isEmpty()) continue
-            try {
-                // 只取文件名部分，防止压缩包内异常路径逃逸出私有目录
-                val safeName = name.substringAfterLast('/')
-                val target = File(backgroundDir(context), safeName)
-                if (target.exists()) continue
-                target.writeBytes(bytes)
-            } catch (_: Throwable) {
-            }
-        }
+        CardBackgroundImageStore(backgroundDir(context)).restoreImages(images)
     }
 
     /**
@@ -183,22 +172,14 @@ object CardBackgroundImageManager {
      * 已存在的同名文件跳过（智能合并时避免重复写盘）。
      */
     suspend fun restoreFromBackup(context: Context, images: Map<String, String>) = withContext(Dispatchers.IO) {
-        for ((name, base64) in images) {
-            try {
-                val target = File(backgroundDir(context), name)
-                if (target.exists()) continue
-                target.writeBytes(Base64.getDecoder().decode(base64))
-            } catch (_: Throwable) {
-            }
-        }
+        CardBackgroundImageStore(backgroundDir(context)).restoreFromBackup(images)
     }
 
     /** 清理孤儿图片：删除目录中未被任何提醒项引用的残留文件 */
     suspend fun pruneOrphans(context: Context, reminders: List<ReminderItem>) = withContext(Dispatchers.IO) {
         try {
-            val referenced = reminders.map { it.cardBackgroundImagePath }.filter { it.isNotEmpty() }.toSet()
-            backgroundDir(context).listFiles()?.forEach { file ->
-                if (file.name !in referenced) file.delete()
+            CardBackgroundImageStore(backgroundDir(context)).pruneOrphans(reminders).forEach { name ->
+                bitmapCache.remove(name)
             }
         } catch (_: Throwable) {
         }

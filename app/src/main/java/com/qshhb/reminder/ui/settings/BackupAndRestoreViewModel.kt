@@ -12,6 +12,7 @@ import com.qshhb.reminder.util.WebDavResult
 import com.qshhb.reminder.util.WebDavDownloadBytesResult
 import com.qshhb.reminder.util.WebDavListResult
 import com.qshhb.reminder.util.WebDavFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -390,6 +391,22 @@ class BackupAndRestoreViewModel(
         isSmartMerge: Boolean,
         archiveImages: Map<String, ByteArray>? = null,
         archiveFonts: Map<String, ByteArray>? = null
+    ): String = try {
+        BackupPreferences.withAutoBackupPaused {
+            performRestoreData(context, backupData, isSmartMerge, archiveImages, archiveFonts)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        "恢复失败：${e.localizedMessage ?: "未知错误"}"
+    }
+
+    private suspend fun performRestoreData(
+        context: Context,
+        backupData: BackupData,
+        isSmartMerge: Boolean,
+        archiveImages: Map<String, ByteArray>?,
+        archiveFonts: Map<String, ByteArray>?
     ): String {
         // 先恢复卡片背景图片，保证提醒项引用的图片文件在插入前就位
         if (archiveImages != null) {
@@ -482,10 +499,8 @@ class BackupAndRestoreViewModel(
                 "智能合并完成，共新增 $insertedCount 条不重复记录"
             }
         } else {
-            reminderRepository.deleteAllReminders()
+            reminderRepository.replaceAllReminders(backupData.reminders)
             tagRepository.deleteAllTags()
-
-            backupData.reminders.forEach { reminderRepository.insertReminder(it.copy(id = 0)) }
 
             backupData.tags?.let { tags ->
                 tags.forEach { tagRepository.insertTag(it.copy(id = 0)) }
