@@ -11,7 +11,7 @@ plugins {
 }
 
 android {
-    namespace = "com.ybhgl.reminder"
+    namespace = "com.qshhb.reminder"
     compileSdk {
         version = release(37)
     }
@@ -42,7 +42,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.ybhgl.reminder"
+        applicationId = "com.qshhb.reminder"
         minSdk = 28
         targetSdk = 36
         versionCode = 380
