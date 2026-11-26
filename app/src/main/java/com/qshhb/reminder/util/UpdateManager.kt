@@ -57,7 +57,7 @@ enum class UpdateCheckResult {
  */
 object UpdateManager {
 
-    private const val OWNER = "ybhgl"
+    private const val OWNER = "qshhb"
     private const val REPO = "Reminder"
     private const val LATEST_RELEASE_API = "https://api.github.com/repos/$OWNER/$REPO/releases/latest"
 

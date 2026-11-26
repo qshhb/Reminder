@@ -1,51 +1,54 @@
-name: Auto Create Tag on Version Bump
+name: 手动创建版本标签
 
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '版本标签；留空时使用 app 的 versionName，例如 v3.8.0'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: write # 赋予 Action 往你的仓库写入（推送）Tag 的权限
 
 jobs:
-  build:
+  create-tag:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0 # 获取完整历史记录，以便正确检查最新的 commit
-          token: ${{ secrets.PERSONAL_ACCESS_TOKEN }}
 
-      - name: Detect version bump and tag
+      - name: 检查版本并创建标签
+        env:
+          REQUESTED_TAG: ${{ inputs.release_tag }}
         run: |
-          # 1. 获取最新一次的 commit message
-          COMMIT_MSG=$(git log -1 --pretty=%B)
-          echo "Latest commit message: $COMMIT_MSG"
+          set -euo pipefail
 
-          # 2. 正则匹配 "build(config): bump version to X.Y.Z"
-          # 支持语义化版本号，例如 2.6.0, 2.6.0-alpha.1 等
-          if [[ "$COMMIT_MSG" =~ build\(config\):[[:space:]]bump[[:space:]]version[[:space:]]to[[:space:]]([0-9]+\.[0-9]+\.[0-9]+[a-zA-Z0-9.-]*) ]]; then
-            VERSION="${BASH_REMATCH[1]}"
-            TAG_NAME="v$VERSION"
-            echo "Matched! Target version found: $VERSION"
-            echo "Target Tag: $TAG_NAME"
+          # 1. 从构建配置读取版本，支持 X.Y.Z 及预发布后缀。
+          VERSION=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts)
+          TAG_NAME="${REQUESTED_TAG:-v$VERSION}"
+          if [[ ! "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z]+)*$ ]] || [[ "$TAG_NAME" != "v$VERSION" ]]; then
+            echo "标签必须与 app 的 versionName 一致，当前应为 v$VERSION"
+            exit 1
+          fi
 
-            # 3. 配置 git 机器人身份
-            git config --global user.name "github-actions[bot]"
-            git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          # 2. 配置 git 机器人身份；使用工作流自带的 GITHUB_TOKEN。
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
 
-            # 4. 检查该 Tag 是否已经存在
-            if git rev-parse "$TAG_NAME" >/dev/null 2>&1; then
-              echo "Tag $TAG_NAME already exists. Skipping creation."
-            else
-              # 5. 创建并推送 Tag
-              echo "Creating tag $TAG_NAME..."
-              git tag "$TAG_NAME"
-              git push origin "$TAG_NAME"
-              echo "Tag $TAG_NAME pushed successfully!"
+          # 3. 已存在的标签必须指向当前提交，避免覆盖历史版本。
+          if git show-ref --verify --quiet "refs/tags/$TAG_NAME"; then
+            if [[ "$(git rev-parse "refs/tags/$TAG_NAME^{commit}")" != "$(git rev-parse HEAD)" ]]; then
+              echo "标签 $TAG_NAME 已指向其他提交，请递增应用版本后再创建标签"
+              exit 1
             fi
+            echo "标签 $TAG_NAME 已存在于当前提交"
           else
-            echo "Commit message does not match the bump pattern. No action taken."
+            # 4. 维护者手动触发后创建并推送版本标签。
+            git tag -a "$TAG_NAME" -m "$TAG_NAME"
+            git push origin "refs/tags/$TAG_NAME"
+            echo "标签 $TAG_NAME 已创建"
           fi

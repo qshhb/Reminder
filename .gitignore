@@ -15,7 +15,6 @@
 local.properties
 app/release
 keystore.properties
-/*.md
 out.txt
 size.txt
 build/
@@ -29,3 +28,23 @@ build/
 /.zcode/
 /.idea/studiobot.xml
 /.workbuddy/
+
+# 本地配置、签名文件与构建产物
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.key
+*.p12
+*.pfx
+*.apk
+*.aab
+*.apks
+
+# 本地代理和工具配置
+/.codex/
+/.agents/
+/.aws/
+/AGENTS.md
+/AGENT.md
