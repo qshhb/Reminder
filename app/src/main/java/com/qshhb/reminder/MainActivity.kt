@@ -196,7 +196,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -227,6 +226,8 @@ import com.qshhb.reminder.ui.common.AutoSizeMiddleEllipsisText
 import com.qshhb.reminder.ui.common.StatusBarScrim
 import com.qshhb.reminder.ui.common.SettingsLinkedVisibility
 import com.qshhb.reminder.ui.common.SearchEmptyState
+import com.qshhb.reminder.ui.easteregg.HiddenMessageScreen
+import com.qshhb.reminder.ui.easteregg.ReminderTitle
 import com.qshhb.reminder.ui.list.ReminderListViewModel
 import com.qshhb.reminder.ui.navigation.MiuixNavHost
 import com.qshhb.reminder.ui.settings.ReminderManageScreen
@@ -720,6 +721,7 @@ object Routes {
     private const val EDIT_REMINDER_BASE = "edit_reminder"
     const val EDIT_REMINDER_PATTERN = "$EDIT_REMINDER_BASE/{reminderId}?readOnly={readOnly}"
     const val SETTINGS = "settings"
+    const val HIDDEN_MESSAGE = "hidden_message"
     const val BACKUP_AND_RESTORE = "backup_and_restore"
     const val GESTURE_SETUP = "gesture_setup"
     const val GESTURE_MODIFY = "gesture_modify"
@@ -975,6 +977,7 @@ fun ReminderApp(onPermissionsFlowSettled: () -> Unit = {}) {
                     arguments = listOf(navArgument("reminderId") { type = NavType.IntType })
                 ) { }
                 composable(route = Routes.SETTINGS) { }
+                composable(route = Routes.HIDDEN_MESSAGE) { }
                 composable(route = Routes.OPEN_SOURCE_LICENSES) { }
                 composable(route = Routes.REMINDER_MANAGE) { }
                 composable(route = Routes.BACKUP_AND_RESTORE) { }
@@ -2139,11 +2142,17 @@ fun ReminderListScreen(
                 } else if (calendarProgress < 0.999f) {
                     TopAppBar(
                         title = {
-                            Icon(
-                                painter = painterResource(id = R.drawable.reminder),
-                                contentDescription = "Reminder",
-                                modifier = Modifier.height(28.dp),
-                                tint = MaterialTheme.colorScheme.onSurface
+                            ReminderTitle(
+                                pageKey = pagerState.currentPage,
+                                enabled = calendarProgress == 0f &&
+                                    !pagerState.isScrollInProgress && !isSearchActive,
+                                onOpenMessage = {
+                                    if (navController.currentDestination?.route == Routes.REMINDER_LIST) {
+                                        navController.navigate(Routes.HIDDEN_MESSAGE) {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                }
                             )
                         },
                         windowInsets = TopAppBarDefaults.windowInsets,
@@ -4139,6 +4148,9 @@ private fun ReminderNavContent(
         Routes.DETAIL_REMINDER_PATTERN -> DetailScreen(navController = navController)
         Routes.SHARE_REMINDER_PATTERN -> ShareScreen(navController = navController)
         Routes.BIRTHDAY_LIST_PATTERN -> BirthdayListScreen(navController = navController)
+        Routes.HIDDEN_MESSAGE -> HiddenMessageScreen(
+            onNavigateBack = { navController.navigateUp() }
+        )
         Routes.SETTINGS -> SettingsScreen(
             onNavigateBack = { navController.navigateUp() },
             onNavigateToBackupAndRestore = { navController.navigate(Routes.BACKUP_AND_RESTORE) },
