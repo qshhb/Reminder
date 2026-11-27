@@ -19,9 +19,9 @@
 
 Reminder 是一款简洁的安卓纪念日 / 倒数日管理应用，支持倒数与正数两种模式，帮助你轻松掌握重要日期。应用完全使用 **Jetpack Compose** 构建，全面对齐 Material 3 设计标准。
 
-当前仓库为 [qshhb/Reminder](https://github.com/qshhb/Reminder)，基于 [ybhgl/Reminder](https://github.com/ybhgl/Reminder) 继续维护；原始项目为 [lentikr/Reminder](https://github.com/lentikr/Reminder)。感谢上游作者和贡献者。
+本项目由 qshhb 在 [qshhb/Reminder](https://github.com/qshhb/Reminder) 继续维护；原始项目为 [lentikr/Reminder](https://github.com/lentikr/Reminder)。感谢上游作者和贡献者，具体致谢见下文。
 
-当前应用包名为 `com.qshhb.reminder`，版本为 `3.8.0`，支持 Android 9（API 28）及以上，APK 面向 `arm64-v8a`。
+当前应用包名为 `com.qshhb.reminder`，版本为 `3.8.2`，支持 Android 9（API 28）及以上，APK 面向 `arm64-v8a`。
 
 新包名会被 Android 识别为独立应用，可与旧版本同时安装。迁移数据时先从旧应用导出备份，再在本应用导入；支持压缩包和旧版 JSON 格式。桌面小组件需要重新添加。
 
@@ -31,6 +31,8 @@ Reminder 是一款简洁的安卓纪念日 / 倒数日管理应用，支持倒�
 - 修复 **R01**：覆盖恢复采用事务批量替换，提交后按最终记录清理背景图，保留恢复的图片。
 - 修复 **R02**：新增、修改和恢复提醒后统一同步闹钟、日历及通知；使用实际入库 ID，按旧配置取消闹钟，接收旧广播时检查最新通知开关。
 - 应用更新检查和仓库入口指向本仓库，GitHub 工作流由维护者手动触发。
+- 日历新建事件使用当前项目标记，查询和删除继续兼容旧标记；隐藏 API 模块命名空间统一为 `com.qshhb.hiddenapi`。
+- 在倒数、正数或生日页面连续点击顶部 `Reminder` 标记 10 次，进入同主题的隐藏页面，原样显示编码字符串及末尾的 `=` 提示。
 
 改动记录见 [CHANGELOG.md](CHANGELOG.md)，架构、修复说明和已知问题见[代码分析报告](docs/代码分析报告.md)，构建与发布方法见[开发与发布](docs/开发与发布.md)。
 
@@ -64,7 +66,7 @@ Reminder 是一款简洁的安卓纪念日 / 倒数日管理应用，支持倒�
 
 Reminder 的实现受益于以下上游项目与开源组件，感谢所有贡献者：
 
-- [ybhgl/Reminder](https://github.com/ybhgl/Reminder)：本分支的直接上游；
+- ybhgl：本分支直接上游的作者，感谢其功能开发与维护贡献；
 - [lentikr/Reminder](https://github.com/lentikr/Reminder)：上游原始项目；
 - [Tyme](https://github.com/6tail/tyme4kt)：强大的公农历 / 干支 / 星座换算日历工具库；
 - [Accompanist](https://github.com/google/accompanist)：权限申请与分页指示组件；

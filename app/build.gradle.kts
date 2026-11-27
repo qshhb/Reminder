@@ -45,8 +45,8 @@ android {
         applicationId = "com.qshhb.reminder"
         minSdk = 28
         targetSdk = 36
-        versionCode = 380
-        versionName = "3.8.0"
+        versionCode = 382
+        versionName = "3.8.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
