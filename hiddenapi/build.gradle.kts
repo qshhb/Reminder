@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "com.ybhgl.hiddenapi"
+    namespace = "com.qshhb.hiddenapi"
     compileSdk {
         version = release(36)
     }

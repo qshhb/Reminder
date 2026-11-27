@@ -14,6 +14,14 @@ import java.time.ZoneId
 import java.util.TimeZone
 
 object CalendarManager {
+    private fun currentOrganizer(reminderId: Int): String = "reminder_id_${reminderId}@qshhb.reminder"
+
+    // 查询和删除同时识别新旧标记；新建事件只写入当前项目的标记。
+    private fun organizerSelectionArgs(reminderId: Int): Array<String> = arrayOf(
+        currentOrganizer(reminderId),
+        "reminder_id_${reminderId}@ybhgl.reminder"
+    )
+
     private fun getEventUri(): android.net.Uri {
         return CalendarContract.Events.CONTENT_URI.buildUpon()
             .appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
@@ -220,16 +228,16 @@ object CalendarManager {
         try {
             val eventSelection = if (item.type == com.qshhb.reminder.data.ReminderType.BIRTHDAY) {
                 val todayStartMillis = LocalDate.now().atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli()
-                "((${CalendarContract.Events.ORGANIZER} = ?) OR (${CalendarContract.Events.SYNC_DATA1} LIKE ?) OR (${CalendarContract.Events.DESCRIPTION} LIKE ?)) AND ${CalendarContract.Events.DTSTART} >= ?"
+                "((${CalendarContract.Events.ORGANIZER} IN (?, ?)) OR (${CalendarContract.Events.SYNC_DATA1} LIKE ?) OR (${CalendarContract.Events.DESCRIPTION} LIKE ?)) AND ${CalendarContract.Events.DTSTART} >= ?"
             } else {
-                "(${CalendarContract.Events.ORGANIZER} = ?) OR (${CalendarContract.Events.SYNC_DATA1} LIKE ?) OR (${CalendarContract.Events.DESCRIPTION} LIKE ?)"
+                "(${CalendarContract.Events.ORGANIZER} IN (?, ?)) OR (${CalendarContract.Events.SYNC_DATA1} LIKE ?) OR (${CalendarContract.Events.DESCRIPTION} LIKE ?)"
             }
 
             val eventSelectionArgs = if (item.type == com.qshhb.reminder.data.ReminderType.BIRTHDAY) {
                 val todayStartMillis = LocalDate.now().atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli()
-                arrayOf("reminder_id_${item.id}@ybhgl.reminder", "%[ReminderApp_ID:${item.id}]%", "%[ReminderApp_ID:${item.id}]%", todayStartMillis.toString())
+                organizerSelectionArgs(item.id) + arrayOf("%[ReminderApp_ID:${item.id}]%", "%[ReminderApp_ID:${item.id}]%", todayStartMillis.toString())
             } else {
-                arrayOf("reminder_id_${item.id}@ybhgl.reminder", "%[ReminderApp_ID:${item.id}]%", "%[ReminderApp_ID:${item.id}]%")
+                organizerSelectionArgs(item.id) + arrayOf("%[ReminderApp_ID:${item.id}]%", "%[ReminderApp_ID:${item.id}]%")
             }
 
             val projection = arrayOf(
@@ -324,7 +332,7 @@ object CalendarManager {
                 put(CalendarContract.Events.DESCRIPTION, expected.description)
                 put(CalendarContract.Events.EVENT_LOCATION, "From Reminder")
                 put(CalendarContract.Events.SYNC_DATA1, "[ReminderApp_ID:${item.id}]")
-                put(CalendarContract.Events.ORGANIZER, "reminder_id_${item.id}@ybhgl.reminder")
+                put(CalendarContract.Events.ORGANIZER, currentOrganizer(item.id))
                 put(CalendarContract.Events.CALENDAR_ID, calId)
                 put(CalendarContract.Events.EVENT_TIMEZONE, "UTC")
                 put(CalendarContract.Events.ALL_DAY, expected.allDay)
@@ -349,10 +357,10 @@ object CalendarManager {
             return
         }
 
-        // 1. 删除使用全新 ORGANIZER 标识绑定的日程（不附加特殊账号参数，使用最纯净的 CONTENT_URI 以支持全部定制 ROM 的删除）
+        // 1. 删除使用新旧 ORGANIZER 标识绑定的日程（不附加特殊账号参数，使用最纯净的 CONTENT_URI 以支持全部定制 ROM 的删除）
         try {
-            val selection = "${CalendarContract.Events.ORGANIZER} = ?"
-            val selectionArgs = arrayOf("reminder_id_${item.id}@ybhgl.reminder")
+            val selection = "${CalendarContract.Events.ORGANIZER} IN (?, ?)"
+            val selectionArgs = organizerSelectionArgs(item.id)
             context.contentResolver.delete(CalendarContract.Events.CONTENT_URI, selection, selectionArgs)
         } catch (e: Exception) {
             e.printStackTrace()
@@ -375,10 +383,10 @@ object CalendarManager {
 
         val todayStartMillis = LocalDate.now().atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli()
 
-        // 1. 清理未来全新 ORGANIZER 标识的事件（使用最纯净的 CONTENT_URI）
+        // 1. 清理未来新旧 ORGANIZER 标识的事件（使用最纯净的 CONTENT_URI）
         try {
-            val selection = "${CalendarContract.Events.ORGANIZER} = ? AND ${CalendarContract.Events.DTSTART} >= ?"
-            val selectionArgs = arrayOf("reminder_id_${item.id}@ybhgl.reminder", todayStartMillis.toString())
+            val selection = "${CalendarContract.Events.ORGANIZER} IN (?, ?) AND ${CalendarContract.Events.DTSTART} >= ?"
+            val selectionArgs = organizerSelectionArgs(item.id) + arrayOf(todayStartMillis.toString())
             context.contentResolver.delete(CalendarContract.Events.CONTENT_URI, selection, selectionArgs)
         } catch (e: Exception) {
             e.printStackTrace()
