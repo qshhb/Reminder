@@ -48,7 +48,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Label
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -83,7 +82,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,7 +98,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -139,23 +136,16 @@ private val PRESET_COLORS = listOf(
     "#673AB7"  // 邃紫
 )
 
+private val TAG_ROW_SPACING = 10.dp
+
 @Composable
 fun TagManagementScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
-    initialSortMode: Boolean = false,
     viewModel: TagManagementViewModel = viewModel(factory = AppViewModelProvider.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val context = LocalContext.current
     val density = LocalDensity.current
-
-    // 初始化时直接设置排序模式（如果来自入口三）
-    LaunchedEffect(initialSortMode) {
-        if (initialSortMode) {
-            viewModel.toggleSortMode(true)
-        }
-    }
 
     var showAddDialog by remember { mutableStateOf(false) }
     var editingTag by remember { mutableStateOf<TagItem?>(null) }
@@ -176,16 +166,14 @@ fun TagManagementScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = modifier.nestedScroll(topBarState.nestedScrollConnection),
         floatingActionButton = {
-            if (!uiState.isSortMode) {
-                FloatingActionButton(
-                    onClick = { showAddDialog = true },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp)
-                ) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = "新增标签")
-                }
+            FloatingActionButton(
+                onClick = { if (draggingIndex == null) showAddDialog = true },
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 8.dp)
+            ) {
+                Icon(imageVector = Icons.Default.Add, contentDescription = "新增标签")
             }
         }
     ) { innerPadding ->
@@ -207,8 +195,18 @@ fun TagManagementScreen(
                         top = topBarHeightDp + titleOffsetDp + 16.dp,
                         bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 80.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(TAG_ROW_SPACING)
                 ) {
+                    if (uiState.tags.size > 1) {
+                        item(key = "sort_hint") {
+                            Text(
+                                text = "长按右侧排序图标并拖动，松开后自动保存",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                     itemsIndexed(
                         items = uiState.tags,
                         key = { _, tag -> tag.id }
@@ -217,7 +215,6 @@ fun TagManagementScreen(
                             tag = tag,
                             index = index,
                             totalCount = uiState.tags.size,
-                            isSortMode = uiState.isSortMode,
                             onEditClick = { editingTag = tag },
                             onDeleteClick = { tagToDelete = tag },
                             draggingIndex = draggingIndex,
@@ -266,7 +263,7 @@ fun TagManagementScreen(
                     .then(topAppBarModifier)
             ) {
                 TopAppBar(
-                    title = { Text(if (uiState.isSortMode) "调整标签顺序" else "标签管理") },
+                    title = { Text("标签管理") },
                     windowInsets = TopAppBarDefaults.windowInsets,
                     colors = topAppBarColors,
                     navigationIcon = {
@@ -275,26 +272,6 @@ fun TagManagementScreen(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "返回"
                             )
-                        }
-                    },
-                    actions = {
-                        if (uiState.tags.size > 1) {
-                            IconButton(onClick = {
-                                if (uiState.isSortMode) {
-                                    viewModel.toggleSortMode(false)
-                                    if (initialSortMode) {
-                                        onNavigateBack()
-                                    }
-                                } else {
-                                    viewModel.toggleSortMode(true)
-                                }
-                            }) {
-                                Icon(
-                                    imageVector = if (uiState.isSortMode) Icons.Default.Check else Icons.AutoMirrored.Filled.Sort,
-                                    contentDescription = if (uiState.isSortMode) "完成" else "排序模式",
-                                    tint = if (uiState.isSortMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
                         }
                     }
                 )
@@ -352,7 +329,6 @@ private fun TagRowItem(
     tag: TagItem,
     index: Int,
     totalCount: Int,
-    isSortMode: Boolean,
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit,
     draggingIndex: Int?,
@@ -372,6 +348,9 @@ private fun TagRowItem(
     val currentOnPositionUpdate by rememberUpdatedState(onPositionUpdate)
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    var itemHeightPx by remember { mutableStateOf(0f) }
+    val rowSpacingPx = with(LocalDensity.current) { TAG_ROW_SPACING.toPx() }
+    val currentItemStepPx by rememberUpdatedState(itemHeightPx + rowSpacingPx)
 
     val isDragging = draggingIndex == index
     val elevation = if (isDragging) 8.dp else 0.dp
@@ -381,6 +360,7 @@ private fun TagRowItem(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .onSizeChanged { itemHeightPx = it.height.toFloat() }
             .zIndex(if (isDragging) 10f else 0f)
             .graphicsLayer {
                 translationY = if (isDragging) dragOffsetY else 0f
@@ -426,58 +406,58 @@ private fun TagRowItem(
                 modifier = Modifier.weight(1f)
             )
 
-            if (isSortMode) {
-                val itemHeightPx = with(LocalDensity.current) { 70.dp.toPx() }
-                Icon(
-                    imageVector = Icons.Default.Reorder,
-                    contentDescription = "按住拖拽排序",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(8.dp)
-                        .pointerInput(tag.id) {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = { currentOnDragStart(currentIndexOfItem) },
-                                onDragEnd = { currentOnDragEnd() },
-                                onDragCancel = { currentOnDragEnd() },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    val currentOffsetY = currentDragOffsetY + dragAmount.y
-                                    currentOnDrag(currentOffsetY)
-                                    
-                                    val idx = currentIndexOfItem
-                                    if (currentOffsetY > itemHeightPx && idx < currentTotalCount - 1) {
-                                        currentOnMoveTag(idx, idx + 1)
-                                        currentOnPositionUpdate(idx + 1)
-                                        currentOnDrag(currentOffsetY - itemHeightPx)
-                                    } else if (currentOffsetY < -itemHeightPx && idx > 0) {
-                                        currentOnMoveTag(idx, idx - 1)
-                                        currentOnPositionUpdate(idx - 1)
-                                        currentOnDrag(currentOffsetY + itemHeightPx)
+            // 修改、删除和排序在同一行提供，拖动期间避免同时修改标签。
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onEditClick, enabled = draggingIndex == null) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "修改",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onDeleteClick, enabled = draggingIndex == null) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "删除",
+                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
+                    )
+                }
+                if (totalCount > 1) {
+                    Icon(
+                        imageVector = Icons.Default.Reorder,
+                        contentDescription = "按住拖拽排序",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .pointerInput(tag.id) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { currentOnDragStart(currentIndexOfItem) },
+                                    onDragEnd = { currentOnDragEnd() },
+                                    onDragCancel = { currentOnDragEnd() },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        val currentOffsetY = currentDragOffsetY + dragAmount.y
+                                        currentOnDrag(currentOffsetY)
+
+                                        val idx = currentIndexOfItem
+                                        val itemStepPx = currentItemStepPx
+                                        if (currentOffsetY > itemStepPx && idx < currentTotalCount - 1) {
+                                            currentOnMoveTag(idx, idx + 1)
+                                            currentOnPositionUpdate(idx + 1)
+                                            currentOnDrag(currentOffsetY - itemStepPx)
+                                        } else if (currentOffsetY < -itemStepPx && idx > 0) {
+                                            currentOnMoveTag(idx, idx - 1)
+                                            currentOnPositionUpdate(idx - 1)
+                                            currentOnDrag(currentOffsetY + itemStepPx)
+                                        }
                                     }
-                                }
-                            )
-                        }
-                )
-            } else {
-                // 普通修改删除操作
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onEditClick) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "修改",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(onClick = onDeleteClick) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "删除",
-                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
-                        )
-                    }
+                                )
+                            }
+                            .padding(12.dp)
+                    )
                 }
             }
         }

@@ -12,7 +12,6 @@ import kotlinx.coroutines.launch
 
 data class TagManagementUiState(
     val tags: List<TagItem> = emptyList(),
-    val isSortMode: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
@@ -61,19 +60,14 @@ class TagManagementViewModel(
         }
     }
 
-    fun toggleSortMode(enabled: Boolean) {
-        _uiState.update { it.copy(isSortMode = enabled) }
-        if (!enabled) {
-            saveSortedList()
-        }
-    }
-
     fun moveTag(fromIndex: Int, toIndex: Int) {
         val currentList = _uiState.value.tags.toMutableList()
         if (fromIndex in currentList.indices && toIndex in currentList.indices) {
             val item = currentList.removeAt(fromIndex)
             currentList.add(toIndex, item)
-            _uiState.update { it.copy(tags = currentList) }
+            // 同步本地排序值，避免拖动后立即编辑标签时写回旧顺序。
+            val sortedTags = currentList.mapIndexed { index, tag -> tag.copy(sortOrder = index) }
+            _uiState.update { it.copy(tags = sortedTags) }
         }
     }
 
@@ -93,8 +87,9 @@ class TagManagementViewModel(
     }
 
     fun saveSortedList() {
+        val sortedTags = _uiState.value.tags
         viewModelScope.launch {
-            tagRepository.updateTagSortOrders(_uiState.value.tags)
+            tagRepository.updateTagSortOrders(sortedTags)
         }
     }
 }

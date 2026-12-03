@@ -228,6 +228,8 @@ import com.qshhb.reminder.ui.common.SettingsLinkedVisibility
 import com.qshhb.reminder.ui.common.SearchEmptyState
 import com.qshhb.reminder.ui.easteregg.HiddenMessageScreen
 import com.qshhb.reminder.ui.easteregg.ReminderTitle
+import com.qshhb.reminder.ui.easteregg.SecretNoteHistory
+import com.qshhb.reminder.ui.easteregg.SecretNoteScreen
 import com.qshhb.reminder.ui.list.ReminderListViewModel
 import com.qshhb.reminder.ui.navigation.MiuixNavHost
 import com.qshhb.reminder.ui.settings.ReminderManageScreen
@@ -722,10 +724,13 @@ object Routes {
     const val EDIT_REMINDER_PATTERN = "$EDIT_REMINDER_BASE/{reminderId}?readOnly={readOnly}"
     const val SETTINGS = "settings"
     const val HIDDEN_MESSAGE = "hidden_message"
+    private const val SECRET_NOTE = "secret_note"
+    const val SECRET_NOTE_PATTERN = "$SECRET_NOTE/{noteId}"
     const val BACKUP_AND_RESTORE = "backup_and_restore"
     const val GESTURE_SETUP = "gesture_setup"
     const val GESTURE_MODIFY = "gesture_modify"
     const val TAG_MANAGEMENT = "tag_management"
+    // 兼容旧版保存的导航状态；页面不再根据此参数区分管理和排序模式。
     const val TAG_MANAGEMENT_PATTERN = "$TAG_MANAGEMENT?isSortMode={isSortMode}"
     const val DETAIL_REMINDER_BASE = "detail_reminder"
     const val DETAIL_REMINDER_PATTERN = "$DETAIL_REMINDER_BASE/{reminderId}"
@@ -786,7 +791,8 @@ object Routes {
         val readOnlyPart = if (readOnly) "readOnly=true" else ""
         return base + listOf(idPart, configPart, typePart, datePart, managePart, readOnlyPart).filter { it.isNotEmpty() }.joinToString("&")
     }
-    fun tagManagement(isSortMode: Boolean = false): String = "$TAG_MANAGEMENT?isSortMode=$isSortMode"
+    fun tagManagement(): String = TAG_MANAGEMENT
+    fun secretNote(noteId: String): String = "$SECRET_NOTE/${android.net.Uri.encode(noteId)}"
     fun permissionManagement(target: String? = null): String = "$PERMISSION_MANAGEMENT?target=${target ?: ""}"
     fun almanacDetail(date: LocalDate): String = "$ALMANAC_DETAIL_BASE?date=$date"
     fun zejiDetail(term: String, recommended: Boolean): String =
@@ -978,6 +984,10 @@ fun ReminderApp(onPermissionsFlowSettled: () -> Unit = {}) {
                 ) { }
                 composable(route = Routes.SETTINGS) { }
                 composable(route = Routes.HIDDEN_MESSAGE) { }
+                composable(
+                    route = Routes.SECRET_NOTE_PATTERN,
+                    arguments = listOf(navArgument("noteId") { type = NavType.StringType })
+                ) { }
                 composable(route = Routes.OPEN_SOURCE_LICENSES) { }
                 composable(route = Routes.REMINDER_MANAGE) { }
                 composable(route = Routes.BACKUP_AND_RESTORE) { }
@@ -2010,7 +2020,7 @@ fun ReminderListScreen(
                                         }
                                     },
                                     onLongClick = {
-                                        navController.navigate(Routes.tagManagement(isSortMode = true))
+                                        navController.navigate(Routes.tagManagement())
                                     },
                                     tagColorHex = section.tagColorHex,
                                     modifier = Modifier
@@ -4148,8 +4158,25 @@ private fun ReminderNavContent(
         Routes.DETAIL_REMINDER_PATTERN -> DetailScreen(navController = navController)
         Routes.SHARE_REMINDER_PATTERN -> ShareScreen(navController = navController)
         Routes.BIRTHDAY_LIST_PATTERN -> BirthdayListScreen(navController = navController)
-        Routes.HIDDEN_MESSAGE -> HiddenMessageScreen(
-            onNavigateBack = { navController.navigateUp() }
+        Routes.HIDDEN_MESSAGE -> {
+            val context = LocalContext.current
+            val noteHistory = remember(context) { SecretNoteHistory(context) }
+            HiddenMessageScreen(
+                onNavigateBack = { navController.navigateUp() },
+                onOpenNote = {
+                    if (navController.currentDestination?.route == Routes.HIDDEN_MESSAGE) {
+                        noteHistory.nextNoteId()?.let { noteId ->
+                            navController.navigate(Routes.secretNote(noteId)) {
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+                }
+            )
+        }
+        Routes.SECRET_NOTE_PATTERN -> SecretNoteScreen(
+            noteId = entry.arguments?.getString("noteId"),
+            onNavigateBack = { navController.popBackStack() }
         )
         Routes.SETTINGS -> SettingsScreen(
             onNavigateBack = { navController.navigateUp() },
@@ -4254,8 +4281,7 @@ private fun ReminderNavContent(
                 isModifyMode = true
             )
         Routes.TAG_MANAGEMENT_PATTERN -> TagManagementScreen(
-            onNavigateBack = { navController.navigateUp() },
-            initialSortMode = entry.arguments?.getBoolean("isSortMode") ?: false
+            onNavigateBack = { navController.navigateUp() }
         )
     }
 }
