@@ -90,9 +90,13 @@ private val LocalDateSaver: Saver<LocalDate, Long> = Saver(
     save = { it.toEpochDay() },
     restore = { LocalDate.ofEpochDay(it) }
 )
-private val YearMonthSaver: Saver<YearMonth, Int> = Saver(
+internal val YearMonthSaver: Saver<YearMonth, Int> = Saver(
     save = { it.year * 12 + it.monthValue },
-    restore = { YearMonth.of(it / 12, it % 12) }
+    restore = {
+        // 保留已有的 1..12 月份编码；先转为零基月份，避免 12 月恢复成下一年的 0 月。
+        val monthIndex = it - 1
+        YearMonth.of(Math.floorDiv(monthIndex, 12), Math.floorMod(monthIndex, 12) + 1)
+    }
 )
 
 /**
