@@ -1,5 +1,6 @@
 import java.util.Properties
 import java.io.FileInputStream
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
@@ -97,6 +98,14 @@ android {
                 apkOutput.outputFileName = "Reminder-v${variant.versionName}-$abi-${variant.buildType.name}.apk"
             }
         }
+    }
+}
+
+kotlin {
+    // 与 Java 的 compileOptions 保持一致，避免构建所用 JDK 改变 Kotlin 的默认目标。
+    jvmToolchain(21)
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_21)
     }
 }
 
