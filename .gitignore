@@ -48,3 +48,6 @@ build/
 /.aws/
 /AGENTS.md
 /AGENT.md
+
+# 本地设备运行日志
+/log/
