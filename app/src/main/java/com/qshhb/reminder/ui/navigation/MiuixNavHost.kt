@@ -219,7 +219,14 @@ internal fun MiuixNavHost(
     // 程序化曲线，避免把一次 push 误判成 commit。
     LaunchedEffect(topIndex) {
         val target = topIndex.toFloat()
-        if (animatedTop.value == target) return@LaunchedEffect
+        if (animatedTop.value == target) {
+            // 冷启动/状态恢复时已在目标位置，没有动画也必须完成导航转场；
+            // 否则起始页停在 STARTED，依赖 RESUMED 的标题连点等交互不会生效。
+            pendingCommit = false
+            pendingSettleVelocity = 0f
+            finishTransitions()
+            return@LaunchedEffect
+        }
         if (pendingCommit && target < animatedTop.value) {
             val released = pendingSettleVelocity
             pendingCommit = false
